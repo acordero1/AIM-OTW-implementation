@@ -14,7 +14,7 @@ def run_otw(file, ref_file):
     # live_pitches
     # )
 
-    otw = OTW(ref_pitches, c=100, max_run_count=3)
+    otw = OTW(ref_pitches, c=300, max_run_count=3)
     print(len(live_pitches))
     frames = []
     costs = []
