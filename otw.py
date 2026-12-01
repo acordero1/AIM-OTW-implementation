@@ -7,13 +7,17 @@ class OTW:
     c: search width parameter (from paper)
     max_run_count: paper
     """
-    def __init__(self, score, max_run_count=3, c=100, verbose=False, cost_mode="pitch"):
+    def __init__(self, score, max_run_count=3, c=100, verbose=False, cost_mode="pitch", wait_for_note=False, diagonal_penalty=0.0):
         self.verbose = verbose
         self.score = np.asarray(score)
         self.lenR = len(self.score)
         self.c = int(c)
         self.max_run_ct = int(max_run_count)
         self.cost_mode = cost_mode
+
+        self.wait_for_note = wait_for_note
+        self.diagonal_penalty = diagonal_penalty
+        self.started = False
 
         #current time index
         self.t = 0
@@ -141,12 +145,12 @@ class OTW:
             D_left = self.D[ti, ji-1]
             L_left = self.L[ti, ji-1]
             if(np.isfinite(D_left) and L_left>0):
-                candidates.append((D_left, L_left))
+                candidates.append((D_left + self.diagonal_penalty, L_left))
         if(ti>0): #up
             D_up = self.D[ti-1, ji]
             L_up = self.L[ti-1, ji]
             if(np.isfinite(D_up) and L_up>0):
-                candidates.append((D_up, L_up)) 
+                candidates.append((D_up + self.diagonal_penalty, L_up))
         if(ti>0 and ji>0): #diagonal
             D_diag = self.D[ti-1, ji-1]
             L_diag = self.L[ti-1, ji-1]
@@ -216,6 +220,11 @@ class OTW:
             return "both"
 
     def update(self, u):
+        if self.wait_for_note and not self.started:
+            if not (np.isfinite(u) and u > 0):
+                return 0
+            self.started = True
+
         if not self.initialized:
             self.t = 0
             self.j = 0

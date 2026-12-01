@@ -101,7 +101,7 @@ def track(ref_path, live_path, truth_path):
     truth_table = np.loadtxt(truth_path, delimiter=",", skiprows=1)
     truth = np.interp(live_times, truth_table[:, 0], truth_table[:, 1])
 
-    tracker = OTW(ref_pitches, max_run_count=3, c=100)
+    tracker = OTW(ref_pitches, max_run_count=3, c=100, wait_for_note=True, diagonal_penalty=0.05)
     positions = []
     for pitch in live_pitches:
         positions.append(tracker.update(pitch))
