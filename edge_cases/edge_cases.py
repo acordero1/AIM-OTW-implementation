@@ -43,7 +43,7 @@ def make_audio(notes, lengths, detune, vibrato, noise, rng):
         starts.append(now)
         off_pitch = rng.normal(0, detune) if detune else 0.0
         piece = make_tone(midi, length, off_pitch, vibrato)
-        piece[int((length - 0.05) * SR):] = 0.0
+        piece[int((length - 0.05) * SR) :] = 0.0
         pieces.append(piece)
         now += length
 
@@ -57,7 +57,16 @@ def make_audio(notes, lengths, detune, vibrato, noise, rng):
     return audio.astype(np.float32), np.array(starts)
 
 
-def make_pair(notes, ref_lengths, live_lengths, detune=10, vibrato=False, noise=0.004, lead_silence=0.0, seed=0):
+def make_pair(
+    notes,
+    ref_lengths,
+    live_lengths,
+    detune=10,
+    vibrato=False,
+    noise=0.004,
+    lead_silence=0.0,
+    seed=0,
+):
     rng = np.random.default_rng(seed)
     ref, ref_starts = make_audio(notes, ref_lengths, 0, False, 0.0, rng)
     live, live_starts = make_audio(notes, live_lengths, detune, vibrato, noise, rng)
@@ -76,15 +85,23 @@ def get_files(folder, name, notes, ref_lengths, live_lengths, seed=0, **settings
     live_path = os.path.join(folder, name + "_live.wav")
     truth_path = os.path.join(folder, name + "_truth.csv")
 
-    already_made = os.path.exists(ref_path) and os.path.exists(live_path) and os.path.exists(truth_path)
+    already_made = (
+        os.path.exists(ref_path)
+        and os.path.exists(live_path)
+        and os.path.exists(truth_path)
+    )
     if not already_made:
-        ref, live, ref_starts, live_starts = make_pair(notes, ref_lengths, live_lengths, seed=seed, **settings)
+        ref, live, ref_starts, live_starts = make_pair(
+            notes, ref_lengths, live_lengths, seed=seed, **settings
+        )
         sf.write(ref_path, ref, SR)
         sf.write(live_path, live, SR)
         with open(truth_path, "w") as f:
             f.write("live_sec,ref_sec\n")
-            for live_time, ref_time in zip(live_starts, ref_starts):
-                f.write(f"{live_time:.4f},{ref_time:.4f}\n")
+            f.writelines(
+                f"{live_time:.4f},{ref_time:.4f}\n"
+                for live_time, ref_time in zip(live_starts, ref_starts)
+            )
 
     return ref_path, live_path, truth_path
 
@@ -111,10 +128,14 @@ def track(ref_path, live_path, truth_path):
 
 
 def print_error(label, err):
-    print(f"{label}: mean={1000 * err.mean()} ms, median={1000 * np.median(err)} ms, max={1000 * err.max()} ms")
+    print(
+        f"{label}: mean={1000 * err.mean()} ms, median={1000 * np.median(err)} ms, max={1000 * err.max()} ms"
+    )
 
 
-def get_errors(name, notes=DISTINCT, note_length=0.5, slower_by=1.15, live_lengths=None, **settings):
+def get_errors(
+    name, notes=DISTINCT, note_length=0.5, slower_by=1.15, live_lengths=None, **settings
+):
     all_errors = []
     for seed in SEEDS:
         ref_lengths = [note_length] * len(notes)
@@ -122,7 +143,15 @@ def get_errors(name, notes=DISTINCT, note_length=0.5, slower_by=1.15, live_lengt
             lengths = [note_length * slower_by] * len(notes)
         else:
             lengths = live_lengths
-        files = get_files(CACHE_FOLDER, file_name(name) + f"_seed{seed}", notes, ref_lengths, lengths, seed=seed, **settings)
+        files = get_files(
+            CACHE_FOLDER,
+            file_name(name) + f"_seed{seed}",
+            notes,
+            ref_lengths,
+            lengths,
+            seed=seed,
+            **settings,
+        )
         live_times, truth, positions = track(*files)
         all_errors.append(np.abs(positions - truth))
     return np.concatenate(all_errors)
@@ -136,7 +165,9 @@ def run_case(name, **settings):
 
 
 def save_piece(name, notes, ref_lengths, live_lengths, lead_silence=0.0):
-    files = get_files(AUDIO_FOLDER, name, notes, ref_lengths, live_lengths, lead_silence=lead_silence)
+    files = get_files(
+        AUDIO_FOLDER, name, notes, ref_lengths, live_lengths, lead_silence=lead_silence
+    )
     live_times, truth, positions = track(*files)
     print(name)
     print_error("OTW vs truth", np.abs(positions - truth))
@@ -149,7 +180,13 @@ results_a = []
 for length in note_lengths:
     row = []
     for ratio in ratios:
-        row.append(run_case(f"A: {length} s notes, live {ratio}x slower", note_length=length, slower_by=ratio))
+        row.append(
+            run_case(
+                f"A: {length} s notes, live {ratio}x slower",
+                note_length=length,
+                slower_by=ratio,
+            )
+        )
     results_a.append(row)
 
 patterns = {
@@ -160,14 +197,20 @@ patterns = {
 }
 results_b = {}
 for name, notes in patterns.items():
-    faster = run_case(f"B: {name}, live faster", notes=notes, note_length=0.4, slower_by=0.85)
-    slower = run_case(f"B: {name}, live slower", notes=notes, note_length=0.4, slower_by=1.15)
+    faster = run_case(
+        f"B: {name}, live faster", notes=notes, note_length=0.4, slower_by=0.85
+    )
+    slower = run_case(
+        f"B: {name}, live slower", notes=notes, note_length=0.4, slower_by=1.15
+    )
     results_b[name] = [faster, slower]
 
 lead_times_list = [0, 0.5, 1, 2, 3]
 results_c = []
 for lead in lead_times_list:
-    results_c.append(run_case(f"C: {lead} s of silence at the start", lead_silence=lead))
+    results_c.append(
+        run_case(f"C: {lead} s of silence at the start", lead_silence=lead)
+    )
 
 # imperfections = {
 #     "perfect": dict(detune=0, noise=0.0),
@@ -195,12 +238,19 @@ for lead in lead_times_list:
 
 repeated = save_piece("edge_repeated_note", [64] * 12, [0.4] * 12, [0.4 * 0.85] * 12)
 save_piece("edge_long_notes", DISTINCT, [2.0] * 12, [2.0 * 1.3] * 12)
-save_piece("edge_lead_silence", DISTINCT, [0.5] * 12, [0.5 * 1.15] * 12, lead_silence=2.0)
+save_piece(
+    "edge_lead_silence", DISTINCT, [0.5] * 12, [0.5 * 1.15] * 12, lead_silence=2.0
+)
 
 fig, axes = plt.subplots(2, 2, figsize=(12, 8))
 
 for column, ratio in enumerate(ratios):
-    axes[0, 0].plot(note_lengths, [1000 * row[column] for row in results_a], marker="o", label=f"live {ratio}x slower")
+    axes[0, 0].plot(
+        note_lengths,
+        [1000 * row[column] for row in results_a],
+        marker="o",
+        label=f"live {ratio}x slower",
+    )
 axes[0, 0].set_xlabel("note length (s)")
 axes[0, 0].set_ylabel("mean error (ms)")
 axes[0, 0].set_title("Long held notes")
@@ -208,15 +258,21 @@ axes[0, 0].legend()
 
 names = list(results_b.keys())
 positions_x = np.arange(len(names))
-axes[0, 1].bar(positions_x - 0.2, [1000 * results_b[n][0] for n in names], 0.4, label="live faster")
-axes[0, 1].bar(positions_x + 0.2, [1000 * results_b[n][1] for n in names], 0.4, label="live slower")
+axes[0, 1].bar(
+    positions_x - 0.2, [1000 * results_b[n][0] for n in names], 0.4, label="live faster"
+)
+axes[0, 1].bar(
+    positions_x + 0.2, [1000 * results_b[n][1] for n in names], 0.4, label="live slower"
+)
 axes[0, 1].set_xticks(positions_x)
 axes[0, 1].set_xticklabels(names, rotation=20, ha="right")
 axes[0, 1].set_ylabel("mean error (ms)")
 axes[0, 1].set_title("Repeated notes")
 axes[0, 1].legend()
 
-axes[1, 0].bar([str(x) for x in lead_times_list], [1000 * x for x in results_c], color="tab:purple")
+axes[1, 0].bar(
+    [str(x) for x in lead_times_list], [1000 * x for x in results_c], color="tab:purple"
+)
 axes[1, 0].set_xlabel("silence at start of live recording (s)")
 axes[1, 0].set_ylabel("mean error (ms)")
 axes[1, 0].set_title("Leading silence")

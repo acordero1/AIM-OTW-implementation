@@ -1,14 +1,16 @@
-import aubio
 import math
 
+import aubio
+
 HOP_SIZE_GLOBAL = 256
+
 
 def extract_pitch(filename):
     buffersize = 2048
     hopsize = HOP_SIZE_GLOBAL
     tolerance = 0.15
 
-    source = aubio.source(filename, samplerate=0, hop_size=hopsize)
+    source = aubio.source(str(filename), samplerate=0, hop_size=hopsize)
     samplerate = source.samplerate
     # print("samplerate:", samplerate)
 
@@ -23,12 +25,12 @@ def extract_pitch(filename):
     while True:
         samples, read = source()
 
-        if(read<hopsize): 
+        if read < hopsize:
             break
 
         pitch = pitch_o(samples)[0]
         confidence = pitch_o.get_confidence()
-        if(confidence<0.5): 
+        if confidence < 0.5:
             pitch = math.nan
         pitches.append(pitch)
         confidences.append(confidence)

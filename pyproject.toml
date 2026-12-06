@@ -1,0 +1,22 @@
+[project]
+name = "aim-otw-implementation"
+version = "0.1.0"
+description = "Online Time Warping (OTW) implementation based on Dixon for following live performances through a reference recording"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "aubio",
+    "librosa",
+    "matplotlib",
+    "numpy<2",
+    "soundfile",
+]
+
+[tool.uv]
+build-constraint-dependencies = ["numpy<2"]
+
+[tool.uv.extra-build-dependencies]
+aubio = ["numpy<2", "setuptools<82"]
+
+[tool.uv.extra-build-variables]
+aubio = { CFLAGS = "-Wno-error=incompatible-pointer-types", PKG_CONFIG_LIBDIR = "/nonexistent", PKG_CONFIG_PATH = "" }
