@@ -50,6 +50,6 @@ def plot_otw_dtw(file1, file2):
     return
 
 if __name__ == "__main__":
-    plot_otw_dtw(r"oboe_audios\Etude1_normal.wav", r"oboe_audios/Etude1_mixed.wav")
+    plot_otw_dtw(r"oboe_audios/Etude1_normal.wav", r"oboe_audios/Etude1_mixed.wav")
     # plot_otw_dtw(r"oboe_audios\Etude2_normal.wav", r"oboe_audios\Etude2_fast.wav")
 
