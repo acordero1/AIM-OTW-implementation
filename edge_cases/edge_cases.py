@@ -9,6 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
+from extract_loudness import extract_loudness
+from extract_onset import extract_onset
 from extract_pitch import HOP_SIZE_GLOBAL, extract_pitch
 from otw import OTW
 
@@ -89,6 +91,50 @@ def get_files(folder, name, notes, ref_lengths, live_lengths, seed=0, **settings
     return ref_path, live_path, truth_path
 
 
+def make_gap_audio(note_length, gap, noise, rng):
+    t = np.arange(int(12 * note_length * SR)) / SR
+    phase = 2 * np.pi * 329.63 * t
+    audio = 0.3 * (np.sin(phase) + 0.4 * np.sin(2 * phase) + 0.2 * np.sin(3 * phase))
+
+    for i in range(1, 13):
+        end = int(i * note_length * SR)
+        audio[end - int(gap * SR):end] = 0
+
+    audio = audio + rng.normal(0, noise, len(audio))
+    return audio.astype(np.float32)
+
+
+def get_gap_files(gap, slower_by, seed):
+    os.makedirs(CACHE_FOLDER, exist_ok=True)
+    name = os.path.join(CACHE_FOLDER, f"gap_{int(gap * 1000)}ms_{file_name(str(slower_by))}_seed{seed}")
+    ref_path = name + "_ref.wav"
+    live_path = name + "_live.wav"
+    truth_path = name + "_truth.csv"
+
+    already_made = os.path.exists(ref_path) and os.path.exists(live_path) and os.path.exists(truth_path)
+    if not already_made:
+        rng = np.random.default_rng(seed)
+        sf.write(ref_path, make_gap_audio(0.4, gap, 0, rng), SR)
+        sf.write(live_path, make_gap_audio(0.4 * slower_by, gap, 0.004, rng), SR)
+        with open(truth_path, "w") as f:
+            f.write("live_sec,ref_sec\n")
+            for i in range(13):
+                f.write(f"{i * 0.4 * slower_by:.4f},{i * 0.4:.4f}\n")
+
+    return ref_path, live_path, truth_path
+
+
+def run_gap_case(gap, slower_by, label):
+    all_errors = []
+    for seed in SEEDS:
+        live_times, truth, positions = track(*get_gap_files(gap, slower_by, seed))
+        all_errors.append(np.abs(positions - truth))
+    errors = np.concatenate(all_errors)
+    print(f"gap {int(gap * 1000)} ms, {label}")
+    print_error("OTW vs truth", errors)
+    return errors.mean()
+
+
 def file_name(text):
     return "".join(ch if ch.isalnum() else "_" for ch in text)
 
@@ -101,10 +147,16 @@ def track(ref_path, live_path, truth_path):
     truth_table = np.loadtxt(truth_path, delimiter=",", skiprows=1)
     truth = np.interp(live_times, truth_table[:, 0], truth_table[:, 1])
 
-    tracker = OTW(ref_pitches, max_run_count=3, c=100, wait_for_note=True, diagonal_penalty=0.05)
+    # ref_features = np.column_stack((ref_pitches, extract_onset(ref_path)[1]))
+    # live_features = np.column_stack((live_pitches, extract_onset(live_path)[1]))
+
+    ref_features = np.column_stack((ref_pitches, extract_loudness(ref_path)))
+    live_features = np.column_stack((live_pitches, extract_loudness(live_path)))
+
+    tracker = OTW(ref_features, max_run_count=3, c=100, cost_mode="combined", wait_for_note=True, diagonal_penalty=0.05)
     positions = []
-    for pitch in live_pitches:
-        positions.append(tracker.update(pitch))
+    for features in live_features:
+        positions.append(tracker.update(features))
     positions = np.array(positions) * SECONDS_PER_FRAME
 
     return live_times, truth, positions
@@ -164,6 +216,10 @@ for name, notes in patterns.items():
     slower = run_case(f"B: {name}, live slower", notes=notes, note_length=0.4, slower_by=1.15)
     results_b[name] = [faster, slower]
 
+faster = run_case("B: same note x12 no gap, live faster", notes=[64], note_length=4.8, slower_by=0.85)
+slower = run_case("B: same note x12 no gap, live slower", notes=[64], note_length=4.8, slower_by=1.15)
+results_b["same note x12, no gap"] = [faster, slower]
+
 lead_times_list = [0, 0.5, 1, 2, 3]
 results_c = []
 for lead in lead_times_list:
@@ -192,6 +248,13 @@ for lead in lead_times_list:
 # results_e = {}
 # for name, shape in tempo_shapes.items():
 #     results_e[name] = run_case(f"E: {name}", live_lengths=list(0.5 * shape))
+
+gaps = [0, 0.002, 0.005, 0.01, 0.02, 0.03, 0.05]
+gap_faster = []
+gap_slower = []
+for gap in gaps:
+    gap_faster.append(run_gap_case(gap, 0.85, "live faster"))
+    gap_slower.append(run_gap_case(gap, 1.15, "live slower"))
 
 repeated = save_piece("edge_repeated_note", [64] * 12, [0.4] * 12, [0.4 * 0.85] * 12)
 save_piece("edge_long_notes", DISTINCT, [2.0] * 12, [2.0 * 1.3] * 12)
@@ -240,4 +303,15 @@ axes[1, 1].set_title("Same note repeated 12x")
 axes[1, 1].legend()
 
 fig.tight_layout()
+
+gap_labels = [str(int(gap * 1000)) for gap in gaps]
+plt.figure(figsize=(8, 5))
+plt.plot(gap_labels, [1000 * x for x in gap_faster], marker="o", label="live faster")
+plt.plot(gap_labels, [1000 * x for x in gap_slower], marker="o", label="live slower")
+plt.xlabel("gap between repeated notes (ms)")
+plt.ylabel("mean error (ms)")
+plt.title("Same note x12: gap size vs error")
+plt.legend()
+plt.tight_layout()
+
 plt.show()

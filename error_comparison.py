@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import soundfile as sf
 
+from extract_loudness import extract_loudness
 from extract_pitch import HOP_SIZE_GLOBAL, extract_pitch
 from otw import OTW
 
@@ -13,7 +14,7 @@ AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio")
 
 # testing our algo from otw.py
 def run_otw(ref, live):
-    tracker = OTW(ref, max_run_count=3, c=100)
+    tracker = OTW(ref, max_run_count=3, c=100, cost_mode="combined", wait_for_note=True, diagonal_penalty=0.05)
     arr = []
     for entry in live:
         arr.append(tracker.update(entry))
@@ -79,7 +80,10 @@ def main():
         ref_pitches = extract_pitch(ref_path)
         live_pitches = extract_pitch(live_path)
 
-        otw = run_otw(ref_pitches, live_pitches) * seconds_per_frame
+        ref_features = np.column_stack((ref_pitches, extract_loudness(ref_path)))
+        live_features = np.column_stack((live_pitches, extract_loudness(live_path)))
+
+        otw = run_otw(ref_features, live_features) * seconds_per_frame
         offline = run_offline_dtw(ref_pitches, live_pitches) * seconds_per_frame
 
         live_times = np.arange(len(live_pitches)) * seconds_per_frame

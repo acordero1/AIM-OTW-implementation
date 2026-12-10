@@ -221,7 +221,8 @@ class OTW:
 
     def update(self, u):
         if self.wait_for_note and not self.started:
-            if not (np.isfinite(u) and u > 0):
+            pitch = u[0] if self.cost_mode == "combined" else u
+            if not (np.isfinite(pitch) and pitch > 0):
                 return 0
             self.started = True
 
